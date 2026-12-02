@@ -144,3 +144,14 @@ tests/           parsing, validation, routing, pipeline, extractor, API (no netw
 - **Vendor-specific rules** (known vendors, PO matching against ERP data, GST/VAT ID checks) are the natural next layer.
 - **ERP adapter** is a stub; implement `ErpSink.push` for your system and use `doc_id` as the idempotency key.
 - **Data handling:** free-tier model APIs may use submitted content to improve products. Use synthetic or redacted invoices for demos, and a paid tier with suitable data terms for real client data.
+
+## Screenshots
+1) Units and total amount not adding up
+<img width="1917" height="848" alt="Screenshot 2026-12-02 151754" src="https://github.com/user-attachments/assets/442b16e1-5711-4797-be93-e3e9d261c235" />
+
+2) Currency is not specified
+<img width="1917" height="876" alt="Screenshot 2026-12-02 152020" src="https://github.com/user-attachments/assets/96d30c96-22f2-4ce4-b752-ca69c7ce4f07" />
+
+3) Approved (All provided details are correct)
+<img width="1891" height="847" alt="Screenshot 2026-12-02 152806" src="https://github.com/user-attachments/assets/1d731a36-cb8d-48b5-b5c1-e43dfe3bb800" />
+
