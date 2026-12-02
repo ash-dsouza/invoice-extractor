@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice review</title>
+<style>
+  :root {
+    --paper: #f5f6f8; --panel: #ffffff; --ink: #18212d; --muted: #5a6677; --rule: #d8dde5;
+    --action: #1f5fd0; --action-ink: #ffffff;
+    --flag: #a24d08; --flag-bg: #fff3e1; --flag-bar: #e08a1e;
+    --ok: #1c7a4d; --bad: #b3261e;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink); font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #12161c; --panel: #1a2029; --ink: #e8ecf2; --muted: #9aa6b6; --rule: #2d3643;
+      --action: #6c9bff; --action-ink: #0b1220; --flag: #f2b062; --flag-bg: #35270f; --flag-bar: #e08a1e;
+      --ok: #55c58c; --bad: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--paper); }
+  body { display: grid; grid-template-rows: auto 1fr; font-size: 14px; line-height: 1.45; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: 280px minmax(0, 1fr) 440px; min-height: 0; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } body { height: auto; } html { height: auto; } }
+  section { min-height: 0; overflow: auto; border-right: 1px solid var(--rule); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 12px; }
+  button.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+
+  #queue select { margin: 12px; width: calc(100% - 24px); padding: 6px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+  .item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 10px 14px; background: transparent; }
+  .item[aria-current="true"] { background: var(--panel); box-shadow: inset 3px 0 0 var(--action); }
+  .item .v { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .m { color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
+  .item .n { color: var(--flag); font-weight: 600; }
+  .empty { padding: 24px 16px; color: var(--muted); }
+
+  #viewer { background: #3a4150; display: grid; }
+  #viewer iframe, #viewer img { width: 100%; height: 100%; border: 0; object-fit: contain; }
+  #viewer .empty { color: #c5ccd8; align-self: center; }
+
+  #detail { background: var(--panel); border-right: 0; padding: 0 0 80px; position: relative; }
+  #detail h2 { font-size: 15px; margin: 0; padding: 14px 16px 4px; }
+  #detail .sub { padding: 0 16px 12px; color: var(--muted); }
+  .field { padding: 8px 16px 8px 13px; border-left: 3px solid transparent; }
+  .field.flagged { border-left-color: var(--flag-bar); background: var(--flag-bg); }
+  .field label { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .field input { width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+  .why { margin: 4px 0 0; color: var(--flag); font-size: 12px; }
+  h3 { font-size: 13px; margin: 18px 16px 6px; }
+  .lines { padding: 0 16px; }
+  .line { border: 1px solid var(--rule); border-radius: 8px; padding: 8px; margin-bottom: 8px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .line .field { padding: 0; border: 0; background: none; }
+  .line .wide { grid-column: 1 / -1; }
+  .line .field.flagged input { border-color: var(--flag-bar); background: var(--flag-bg); }
+  .line .why { grid-column: 1 / -1; }
+  .bar { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--rule); padding: 10px 16px; display: grid; gap: 8px; }
+  .bar .row { display: flex; gap: 8px; align-items: center; }
+  .bar .row.grow > :first-child { flex: 1; }
+  .bar input[type=text], .bar textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+  .msg { padding: 8px 16px; font-size: 13px; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--ok); }
+  .pill { font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--rule); color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Invoice review</h1>
+  <span id="count" class="pill" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <label class="pill" style="cursor:pointer">Upload invoice<input id="upload" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden></label>
+</header>
+<main>
+  <section id="queue" aria-label="Documents">
+    <select id="filter" aria-label="Show">
+      <option value="needs_review">Needs review</option>
+      <option value="approved,auto_approved">Approved</option>
+      <option value="rejected">Rejected</option>
+      <option value="failed">Could not read</option>
+    </select>
+    <div id="list"></div>
+  </section>
+  <section id="viewer" aria-label="Original document"><div class="empty">Select an invoice to see the original.</div></section>
+  <section id="detail" aria-label="Extracted data"><div class="empty">Nothing selected.</div></section>
+</main>
+<script>
+const SCALARS = [
+  ["vendor_name","Vendor"],["vendor_tax_id","Vendor tax ID"],["invoice_number","Invoice number"],["po_number","PO number"],
+  ["invoice_date","Invoice date"],["due_date","Due date"],["currency","Currency"],
+  ["subtotal","Subtotal"],["discount_total","Discount"],["shipping_total","Shipping"],["tax_total","Tax"],["total","Total"]];
+const LINES = [["description","Description",true],["quantity","Qty"],["unit_price","Unit price"],["amount","Amount"]];
+const $ = s => document.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  e.append(...kids.flat().filter(x => x != null)); return e;
+};
+let current = null, flagsByField = {};
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.detail || r.statusText), { body, status: r.status });
+  return body;
+}
+
+async function loadQueue(keepId) {
+  const docs = await api("/documents?status=" + encodeURIComponent($("#filter").value));
+  $("#count").textContent = docs.length + (docs.length === 1 ? " document" : " documents");
+  const list = $("#list"); list.replaceChildren();
+  if (!docs.length) list.append(h("div", { class: "empty" }, "Nothing here. Invoices that need a person's check will appear in “Needs review”."));
+  for (const d of docs) {
+    list.append(h("button", { class: "item", "aria-current": String(d.id === keepId), onclick: () => openDoc(d.id) },
+      h("span", { class: "v" }, d.vendor_name || d.filename),
+      h("span", { class: "m" }, h("span", {}, [d.invoice_number, d.total && `${d.currency || ""} ${d.total}`].filter(Boolean).join(" · ") || d.filename),
+        d.flag_count ? h("span", { class: "n" }, `${d.flag_count} to check`) : null)));
+  }
+}
+
+async function openDoc(id) {
+  current = await api("/documents/" + id);
+  flagsByField = {};
+  for (const f of current.flags || []) (flagsByField[f.field] ||= []).push(f.message);
+  const v = $("#viewer"); v.replaceChildren();
+  const src = `/documents/${id}/file`;
+  v.append(current.file_path.endsWith(".pdf") ? h("iframe", { src, title: "Original invoice" }) : h("img", { src, alt: "Original invoice" }));
+  renderDetail(); loadQueue(id);
+}
+
+function fieldBox(path, label, value, extra = {}) {
+  const why = flagsByField[path];
+  const id = "f-" + path.replace(/\W+/g, "-");
+  return h("div", { class: "field" + (why ? " flagged" : "") + (extra.wide ? " wide" : "") },
+    h("label", { for: id }, label),
+    h("input", { id, "data-path": path, value: value ?? "", "aria-describedby": why ? id + "-why" : null }),
+    why ? h("p", { class: "why", id: id + "-why" }, why.join(" · ")) : null);
+}
+
+function lineRow(li = {}, i = 0) {
+  const row = h("div", { class: "line" });
+  for (const [k, label, wide] of LINES) row.append(fieldBox(`line_items[${i}].${k}`, label, li[k]?.value ?? li[k], { wide }));
+  row.append(h("button", { type: "button", class: "danger", onclick: () => row.remove() }, "Remove line"));
+  return row;
+}
+
+function renderDetail() {
+  const d = current, d_ = $("#detail"); d_.replaceChildren();
+  const raw = d.reviewed_raw || d.raw;
+  const open = d.status === "needs_review" || d.status === "failed";
+  d_.append(h("h2", {}, d.filename), h("div", { class: "sub" }, d.status.replace("_", " ") + (d.reviewer ? ` · ${d.reviewer}` : "")));
+  if (d.error) d_.append(h("div", { class: "msg err" }, "Could not read this file: " + d.error));
+  const form = h("div", { id: "form" });
+  const rawFields = raw || {};
+  for (const [k, label] of SCALARS) form.append(fieldBox(k, label, rawFields[k]?.value));
+  form.append(h("h3", {}, "Line items"));
+  const lines = h("div", { class: "lines", id: "lines" });
+  (rawFields.line_items || []).forEach((li, i) => lines.append(lineRow(li, i)));
+  form.append(lines, h("div", { class: "lines" }, h("button", { type: "button", onclick: () => lines.append(lineRow({}, 'n' + Date.now())) }, "Add line")));
+  d_.append(form);
+  if (!open) { form.querySelectorAll("input,button").forEach(e => e.disabled = true); return; }
+
+  const name = h("input", { type: "text", id: "reviewer", placeholder: "Your name", value: localStorage.getItem("reviewer") || "" });
+  const note = h("input", { type: "text", id: "note", placeholder: "Note (required to approve with errors)" });
+  const force = h("input", { type: "checkbox", id: "force" });
+  const msg = h("div", { class: "msg", id: "msg", role: "status" });
+  const approve = h("button", { class: "primary", onclick: () => submit("review") }, "Approve and send to ERP");
+  const reject = h("button", { class: "danger", onclick: () => submit("reject") }, "Reject invoice");
+  d_.append(msg, h("div", { class: "bar" }, name, note,
+    h("label", { class: "row" }, force, "Approve even though validation fails"),
+    h("div", { class: "row grow" }, approve, reject)));
+  d_.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) approve.click(); });
+
+  async function submit(kind) {
+    const reviewer = name.value.trim();
+    if (!reviewer) { msg.className = "msg err"; msg.textContent = "Enter your name first."; name.focus(); return; }
+    localStorage.setItem("reviewer", reviewer);
+    const body = kind === "reject" ? { reviewer, note: note.value || null } : collect(reviewer);
+    try {
+      await api(`/documents/${d.id}/${kind}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      msg.className = "msg ok"; msg.textContent = kind === "reject" ? "Rejected." : "Approved and sent to ERP.";
+      current = null; await loadQueue(); $("#detail").replaceChildren(h("div", { class: "empty" }, msg.textContent + " Pick the next invoice."));
+      $("#viewer").replaceChildren(h("div", { class: "empty" }, "Select an invoice to see the original."));
+    } catch (e) {
+      msg.className = "msg err";
+      const issues = e.body?.issues;
+      msg.textContent = issues ? "Still failing: " + issues.map(i => i.message).join("; ") : e.message;
+    }
+  }
+  function collect(reviewer) {
+    const fields = {};
+    for (const [k] of SCALARS) fields[k] = form.querySelector(`[data-path="${k}"]`).value.trim() || null;
+    const line_items = [...document.querySelectorAll("#lines .line")].map(row => {
+      const o = {}; for (const [k] of LINES) o[k] = row.querySelector(`[data-path$=".${k}"]`).value.trim() || null; return o; });
+    return { reviewer, fields, line_items, note: note.value || null, force: force.checked };
+  }
+}
+
+$("#filter").addEventListener("change", () => loadQueue());
+$("#upload").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  try { const d = await api("/documents", { method: "POST", body: fd }); await loadQueue(); if (d.status === "needs_review" || d.status === "failed") openDoc(d.id); }
+  catch (err) { alert(err.message); }
+  e.target.value = "";
+});
+loadQueue();
+</script>
+</body>
+</html>
